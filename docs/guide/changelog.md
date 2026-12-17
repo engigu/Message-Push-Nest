@@ -2,6 +2,17 @@
 
 ## 2026
 
+### 2026.12.17 (v2.6.1)
+- **阿里云短信配置、诊断与日志增强**（[#92](https://github.com/engigu/Message-Push-Nest/pull/92)）
+  - 补充 RAM 子用户 `dysms:SendSms` 最小权限策略示例、RAM 控制台入口及 `RegionId` 说明，支持选中复制渠道配置文字
+  - 区分阿里云业务响应错误与网络传输错误，提供排查建议、阿里云诊断链接与不含密钥的 SDK 参数预览，并对错误详情及日志敏感字段脱敏
+  - 短信测试结果写入发送日志（`aliyun_sms_test`），统计接口自动排除测试记录；补齐单条渠道查询接口凭据掩码处理
+- **静态资源嵌入修复**（[#93](https://github.com/engigu/Message-Push-Nest/pull/93)）
+  - 修复前端带下划线前缀构建产物未被 Go `embed` 打包的问题
+- **安全依赖升级与 CI 构建优化**
+  - 升级 `github.com/klauspost/compress`（`v1.20.2`）、`github.com/gohugoio/hugo`（`v0.168.0`）、`vite`（`8.4.4`）与 `dompurify`（`3.5.1`）
+  - 将 `deploy.yml` 与 `release.yml` 的产物构建环境由 `macos-latest` 切换为 `ubuntu-24.04-arm`
+
 ### 2026.11.12 (v2.6.0)
 - **多租户防越权安全体系加固 (BOLA 防护)**
   - 严格限制非管理员用户只能检索、操作和绑定自身名下的推送渠道与消息模板，彻底修复 API v1 与 API v2 水平越权风险
