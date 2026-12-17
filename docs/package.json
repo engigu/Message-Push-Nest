@@ -12,15 +12,15 @@
   },
   "dependencies": {
     "rollup": "^4.61.0",
-    "vite": "^8.3.4"
+    "vite": "^8.3.7"
   },
   "overrides": {
     "vitepress": {
-      "vite": "^8.3.4",
+      "vite": "^8.3.7",
       "esbuild": "^0.25.0",
       "vue": "^3.5.42"
     },
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "launch-editor": "^2.14.2",
     "esbuild": "^0.25.0",
     "postcss": "^8.4.49",
