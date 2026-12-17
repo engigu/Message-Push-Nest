@@ -20,6 +20,20 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+type mockAliyunProviderError struct {
+	code      string
+	message   string
+	requestID string
+}
+
+func (e *mockAliyunProviderError) Error() string {
+	return fmt.Sprintf("%s: %s (RequestId: %s)", e.code, e.message, e.requestID)
+}
+
+func (e *mockAliyunProviderError) ErrorCode() string { return e.code }
+func (e *mockAliyunProviderError) Message() string   { return e.message }
+func (e *mockAliyunProviderError) RequestId() string { return e.requestID }
+
 type apiMockAliyunClient struct {
 	request  *dysmsapi.SendSmsRequest
 	response *dysmsapi.SendSmsResponse
@@ -418,6 +432,46 @@ func TestAliyunTestSendRateLimitRepeatAndProviderFailures(t *testing.T) {
 		}
 	})
 
+	t.Run("provider response error returns troubleshooting and sanitized log", func(t *testing.T) {
+		f := newAliyunAPITestFixture(t)
+		f.client.err = &mockAliyunProviderError{
+			code:      "isp.RAM_PERMISSION_DENY",
+			message:   "RAM deny with DO_NOT_LEAK_TEST_SECRET",
+			requestID: "req-ram-deny-001",
+		}
+		body := `{"template_id":"TP_TEST_A","way_id":"WY_TEST_A","config":{"template_code":"SMS","template_param_mode":"structured","selected_params":[]},"test_phone":"15555550126"}`
+		w, response := f.request("/api/v1/templates/ins/aliyun/test", f.token, body)
+		if w.Code != http.StatusOK || response.Code != http.StatusOK {
+			t.Fatalf("provider error should return business response: http=%d response=%+v", w.Code, response)
+		}
+		var result testAliyunSMSResponse
+		if err := json.Unmarshal(response.Data, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Accepted || result.Code != "isp.RAM_PERMISSION_DENY" || result.RequestID != "req-ram-deny-001" {
+			t.Fatalf("unexpected provider error payload: %+v", result)
+		}
+		if !strings.Contains(result.Troubleshooting, "dysms:SendSms") {
+			t.Fatalf("expected RAM permission troubleshooting, got %q", result.Troubleshooting)
+		}
+		if result.RequestParams == nil || result.RequestParams.TemplateCode != "SMS" || result.RequestParams.PhoneNumbers != "15555550126" {
+			t.Fatalf("expected request_params preview on provider error, got %+v", result.RequestParams)
+		}
+		if strings.Contains(w.Body.String(), "DO_NOT_LEAK_TEST_SECRET") {
+			t.Fatalf("provider error leaked secret: %s", w.Body.String())
+		}
+		var testLog models.SendTasksLogs
+		if err := models.GetDB().First(&testLog).Error; err != nil {
+			t.Fatal(err)
+		}
+		if testLog.Type != models.SendTasksLogTypeAliyunSMSTest || testLog.Status == nil || *testLog.Status != 0 {
+			t.Fatalf("expected failed test log entry, got %+v", testLog)
+		}
+		if strings.Contains(testLog.Log, "DO_NOT_LEAK_TEST_SECRET") || !strings.Contains(testLog.Log, "req-ram-deny-001") {
+			t.Fatalf("test log should be redacted and include RequestId: %s", testLog.Log)
+		}
+	})
+
 	t.Run("transport error is sanitized", func(t *testing.T) {
 		f := newAliyunAPITestFixture(t)
 		f.client.err = errors.New("transport failed with DO_NOT_LEAK_TEST_SECRET")
@@ -428,6 +482,20 @@ func TestAliyunTestSendRateLimitRepeatAndProviderFailures(t *testing.T) {
 		}
 		if strings.Contains(w.Body.String(), "DO_NOT_LEAK_TEST_SECRET") {
 			t.Fatalf("transport error leaked credentials: %s", w.Body.String())
+		}
+		var result testAliyunSMSResponse
+		if err := json.Unmarshal(response.Data, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Code != "TRANSPORT_ERROR" || result.RequestParams == nil || result.RequestParams.TemplateCode != "SMS" || result.Troubleshooting == "" {
+			t.Fatalf("expected sanitized transport error with request_params and troubleshooting, got %+v", result)
+		}
+		var testLog models.SendTasksLogs
+		if err := models.GetDB().First(&testLog).Error; err != nil {
+			t.Fatal(err)
+		}
+		if testLog.Type != models.SendTasksLogTypeAliyunSMSTest || testLog.Status == nil || *testLog.Status != 0 || strings.Contains(testLog.Log, "DO_NOT_LEAK_TEST_SECRET") {
+			t.Fatalf("transport test log invalid or leaked secret: %+v", testLog)
 		}
 		var eventCount int64
 		if err := models.GetDB().Model(&models.RateLimitEvent{}).Where("scope_type = ?", "user").Count(&eventCount).Error; err != nil || eventCount != 1 {
@@ -468,5 +536,30 @@ func TestAliyunConfigMergeValidatesTypesAndPreservesUnknown(t *testing.T) {
 func TestMaskAliyunPhone(t *testing.T) {
 	if got := maskAliyunPhone("+8615555550123"); got != "***0123" {
 		t.Fatalf("unexpected masked phone %q", got)
+	}
+}
+
+func TestAliyunTestLogExcludedFromStatistics(t *testing.T) {
+	f := newAliyunAPITestFixture(t)
+	body := `{"template_id":"TP_TEST_A","way_id":"WY_TEST_A","config":{"template_code":"SMS","template_param_mode":"structured","selected_params":[]},"test_phone":"15555550129"}`
+	_, response := f.request("/api/v1/templates/ins/aliyun/test", f.token, body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("test send failed: %+v", response)
+	}
+
+	fullStats, err := models.GetStatisticData(f.ownerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fullStats.TodayTotalNum != 0 || fullStats.TodaySuccNum != 0 || fullStats.TodayFailedNum != 0 || fullStats.MessageTotalNum != 0 {
+		t.Fatalf("test log should be excluded from full statistics: %+v", fullStats)
+	}
+
+	basicStats, err := models.GetBasicStatisticData(f.ownerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if basicStats.TodayTotalNum != 0 || basicStats.TodaySuccNum != 0 || basicStats.TodayFailedNum != 0 || basicStats.MessageTotalNum != 0 {
+		t.Fatalf("test log should be excluded from basic statistics: %+v", basicStats)
 	}
 }

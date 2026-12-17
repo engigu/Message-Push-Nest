@@ -164,8 +164,8 @@ func (h *AliyunSMSInstanceAPI) EditConfig(c *gin.Context) {
 }
 
 // TestSend synchronously calls Aliyun using a mockable channel sender. Draft
-// configurations are never persisted and this path does not enter task logs
-// or send statistics.
+// configurations are never persisted; each attempt writes an aliyun_sms_test
+// log entry without updating send statistics.
 func (h *AliyunSMSInstanceAPI) TestSend(c *gin.Context) {
 	appG := app.Gin{C: c}
 	var req testAliyunSMSRequest

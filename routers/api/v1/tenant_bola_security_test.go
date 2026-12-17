@@ -13,6 +13,7 @@ import (
 	"message-nest/pkg/setting"
 	"message-nest/pkg/util"
 	v2 "message-nest/routers/api/v2"
+	"message-nest/service/send_way_service"
 )
 
 type securityTestFixture struct {
@@ -221,10 +222,18 @@ func (f *securityTestFixture) exec(method, path, token, impersonateID, body stri
 func TestSendWaysTenantIsolationAndCredentialDefense(t *testing.T) {
 	f := newSecurityTestFixture(t)
 
-	// User A 可以读取自己的渠道（应能看到配置）
+	// 渠道所有者可以读取配置，但详情接口也必须隐藏密码。
 	w, resp := f.exec(http.MethodGet, "/api/v1/sendways/get?id="+f.wayAID, f.userAToken, "", "")
-	if resp.Code != http.StatusOK || !strings.Contains(w.Body.String(), "SUPER_SECRET_A_PASSWORD") {
-		t.Fatalf("User A should read their own channel credentials: %+v, body=%s", resp, w.Body.String())
+	if resp.Code != http.StatusOK || strings.Contains(w.Body.String(), "SUPER_SECRET_A_PASSWORD") {
+		t.Fatal("channel details should be readable without exposing the password")
+	}
+	var way models.SendWays
+	if err := json.Unmarshal(resp.Data, &way); err != nil {
+		t.Fatal(err)
+	}
+	var auth send_way_service.WayDetailEmail
+	if err := json.Unmarshal([]byte(way.Auth), &auth); err != nil || auth.Passwd != send_way_service.MaskedSecretPlaceholder || auth.Server != "smtp.privateserver.com" {
+		t.Fatal("expected a masked password and the original SMTP server")
 	}
 
 	// 攻击：User B 试图根据 ID 读取 User A 的渠道凭据（BOLA / IDOR 探测）
@@ -271,10 +280,14 @@ func TestSendWaysTenantIsolationAndCredentialDefense(t *testing.T) {
 		t.Fatalf("Failed to edit channel keeping masked password: %+v", respEditKeep)
 	}
 
-	// 再次通过详情接口获取，原密码仍然完好无损
-	wReload, _ := f.exec(http.MethodGet, "/api/v1/sendways/get?id="+f.wayAID, f.userAToken, "", "")
-	if !strings.Contains(wReload.Body.String(), "SUPER_SECRET_A_PASSWORD") {
-		t.Fatal("Original password was destroyed when editing with masked placeholder!")
+	// 直接核对持久化数据，避免依赖详情接口返回明文凭据。
+	stored, err := models.GetWayByIDForOwner(f.wayAID, f.userAID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var storedAuth send_way_service.WayDetailEmail
+	if err := json.Unmarshal([]byte(stored.Auth), &storedAuth); err != nil || storedAuth.Passwd != "SUPER_SECRET_A_PASSWORD" || stored.Name != "User A Renamed SMTP" {
+		t.Fatal("editing with a masked password should rename the channel and keep its original password")
 	}
 
 	// 管理员正常能看
