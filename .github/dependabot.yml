@@ -1,10 +1,11 @@
 version: 2
 updates:
+  # open-pull-requests-limit: 0 禁用常规版本更新 PR，仅保留 Dependabot 安全漏洞修复 PR
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       go-dependencies:
         patterns:
@@ -14,7 +15,7 @@ updates:
     directory: "/web"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       web-dependencies:
         patterns:
@@ -24,7 +25,7 @@ updates:
     directory: "/docs"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
     groups:
       docs-dependencies:
         patterns:
@@ -34,7 +35,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0
     groups:
       github-actions:
         patterns:
