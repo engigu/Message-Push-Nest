@@ -2,6 +2,13 @@
 
 ## 2026
 
+### 2026.12.24 (v2.6.2)
+- **全渠道 SSRF 安全防护加固与请求超时统一**
+  - 为 `Custom`、`Gotify`、`Ntfy`、`PushMe`、`Bark`、`Telegram`、`QyWeiXinApp` 统一接入 `ValidateSafeURL` / `ValidateSafeProxyURL` 与 `NewSafeHTTPClient`（防 DNS Rebinding 与重定向绕过），内网自建服务可通过环境变量 `ALLOW_INTRANET_WEBHOOK=true` 显式放行
+  - 为 `Dtalk`、`QyWeiXin` 及上述全部 HTTP 推送客户端统一增加请求超时与 1MB 响应体积上限
+  - 收敛渠道报错与 `POST /api/v1/sendways/test` 的远端响应回显，防止向非管理员泄露内部响应内容
+  - 补全校验层、渠道层与 API 层的 SSRF 安全单元测试
+
 ### 2026.12.17 (v2.6.1)
 - **阿里云短信配置、诊断与日志增强**（[#92](https://github.com/engigu/Message-Push-Nest/pull/92)）
   - 补充 RAM 子用户 `dysms:SendSms` 最小权限策略示例、RAM 控制台入口及 `RegionId` 说明，支持选中复制渠道配置文字

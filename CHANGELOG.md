@@ -1,24 +1,18 @@
-# Release Notes (v2.6.1)
+# Release Notes (v2.6.2)
 
-## 变更内容
+## 安全修复与稳定性改进
 
-### 阿里云短信配置、诊断与日志增强 (#92)
-- **配置指引与文案**：
-  - 补充阿里云 RAM 控制台入口与 `dysms:SendSms` 最小权限自定义策略示例，增加 `RegionId` 地域参数说明；
-  - 渠道配置弹窗支持选中并复制说明文字，请求异常时优先展示后端返回的错误信息。
-- **测试诊断与安全脱敏**：
-  - 区分阿里云业务错误与传输层错误，返回 `troubleshooting` 排查建议、阿里云诊断链接与不含密钥的 SDK 参数预览（支持解码与复制 `TemplateParam`）；
-  - 对测试错误详情和日志中的 `AccessKeyId`、`AccessKeySecret`、手机号、短信正文及变量值执行脱敏；
-  - 渠道单条详情接口 `GetMsgSendWay` 补齐凭据掩码处理，与列表接口保持一致；
-  - 启动日志补充 `ALIYUN_SMS_TEST_FINGERPRINT_SECRET` 长度校验提示。
-- **测试日志与统计隔离**：
-  - 短信测试请求记录写入 `send_tasks_logs`（类型 `aliyun_sms_test`），日志列表支持展示“短信测试”徽章与搜索；
-  - 统计查询（`GetStatisticData` / `GetBasicStatisticData`）排除 `aliyun_sms_test` 记录，不影响正式发送统计。
+### 全渠道 SSRF 防护加固
+- **恢复并扩展 URL 安全校验**：
+  - 在 `pkg/util/ssrf.go` 中新增 `ValidateSafeProxyURL`，并使 `localhost` / `.local` 拦截与 `ALLOW_INTRANET_WEBHOOK=true` 环境变量豁免保持一致；
+  - 恢复 `WayDetailCustom` 校验，并为 `Gotify`、`Ntfy`、`PushMe`、`Bark`（含 `http://` 格式 `PushKey`）、`Telegram`（`api_host` / `proxy_url`）与 `QyWeiXinApp`（`api_host` / `proxy_url`）统一接入 `ValidateSafeURL` / `ValidateSafeProxyURL`。
+- **底层安全 HTTP 客户端与超时统一**：
+  - 新增 `pkg/message/http_client.go`，统一通过 `NewSafeHTTPClient`（校验实际连接 IP 防 DNS Rebinding、校验重定向防 302 跳转内网）、固定请求超时与 1MB 响应上限发送请求；
+  - 覆盖 `CustomWebhook`、`Gotify`、`Ntfy`、`PushMe`、`Bark`、`Telegram`、`QyWeiXinApp`、`Dtalk` 与 `QyWeiXin` 全部 HTTP 推送客户端。
+- **测试接口响应收敛**：
+  - `Gotify`、`Ntfy`、`PushMe`、`Bark` 错误不再返回远端完整响应体；
+  - `POST /api/v1/sendways/test` 仅向非模拟状态的管理员回显远端 `resText`，普通用户仅返回成功或失败状态。
+- **安全测试**：
+  - 恢复并扩展 `TestWayDetailCustomSSRFBlock`、`TestWayValidatorsSSRFBlockAndAllowIntranet`、渠道层 `TestChannelsBlockLoopbackSSRF` 与接口层 `TestSendWayTestEndpointBlocksSSRFForNonAdmin`。
 
-### 静态资源嵌入修复 (#93)
-- 修复 Go `embed` 忽略下划线前缀前端构建产物的问题，确保所有前端静态资源完整打包进二进制文件。
-
-### 安全依赖升级与 CI 构建优化
-- 升级 `github.com/klauspost/compress` 至 `v1.20.2`、`github.com/gohugoio/hugo` 至 `v0.168.0`（Go 工具链版本同步升至 `1.27.0`）；
-- 升级前端与文档站 `vite` 至 `8.4.4`、`dompurify` 至 `3.5.1`；
-- 将 `deploy.yml` 与 `release.yml` 中的产物构建 runner 由 `macos-latest` 切换为 `ubuntu-24.04-arm`。
+致谢：感谢 Ugur Celik (`@ucsurf`) 负责任地披露相关 SSRF 风险。
