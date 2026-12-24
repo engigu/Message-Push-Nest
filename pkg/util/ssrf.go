@@ -47,6 +47,15 @@ func IsPrivateOrLocalIP(ip net.IP) bool {
 
 // ValidateSafeURL 验证 URL 协议及目标 Host 是否安全（防 SSRF）
 func ValidateSafeURL(rawURL string) error {
+	return validateSafeURLWithSchemes(rawURL, []string{"http", "https"})
+}
+
+// ValidateSafeProxyURL 验证代理 URL 协议及目标 Host 是否安全（防 SSRF）
+func ValidateSafeProxyURL(rawURL string) error {
+	return validateSafeURLWithSchemes(rawURL, []string{"http", "https", "socks5", "socks5h"})
+}
+
+func validateSafeURLWithSchemes(rawURL string, allowedSchemes []string) error {
 	if strings.TrimSpace(rawURL) == "" {
 		return errors.New("目标地址不能为空")
 	}
@@ -57,8 +66,15 @@ func ValidateSafeURL(rawURL string) error {
 	}
 
 	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return fmt.Errorf("不支持的协议 [%s]，仅支持 http 和 https", parsed.Scheme)
+	allowed := false
+	for _, s := range allowedSchemes {
+		if scheme == s {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return fmt.Errorf("不支持的协议 [%s]，仅支持 %s", parsed.Scheme, strings.Join(allowedSchemes, ", "))
 	}
 
 	hostname := parsed.Hostname()
@@ -67,7 +83,7 @@ func ValidateSafeURL(rawURL string) error {
 	}
 
 	lowerHost := strings.ToLower(hostname)
-	if lowerHost == "localhost" || strings.HasSuffix(lowerHost, ".local") {
+	if (lowerHost == "localhost" || strings.HasSuffix(lowerHost, ".local")) && os.Getenv("ALLOW_INTRANET_WEBHOOK") != "true" {
 		return errors.New("禁止向本地回环地址发起请求 (SSRF Protection)")
 	}
 

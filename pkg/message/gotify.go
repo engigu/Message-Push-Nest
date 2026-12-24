@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 )
@@ -42,13 +41,13 @@ func (g *Gotify) Request(title, content string) ([]byte, error) {
 		return nil, err
 	}
 
-	resp, err := http.Post(u.String(), "application/json", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest("POST", u.String(), bytes.NewBuffer(jsonData))
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	req.Header.Set("Content-Type", "application/json")
 
-	body, err := io.ReadAll(resp.Body)
+	body, statusCode, err := doSafeHTTPRequest(req, defaultSafeHTTPTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -56,11 +55,11 @@ func (g *Gotify) Request(title, content string) ([]byte, error) {
 	var r gotifyResponse
 	err = json.Unmarshal(body, &r)
 	if err != nil {
-		return body, err
+		return nil, fmt.Errorf("gotify invalid response (status %d)", statusCode)
 	}
 
 	if r.Id == 0 {
-		return body, fmt.Errorf("gotify response error: %s", string(body))
+		return nil, fmt.Errorf("gotify response error (status %d, errorCode %d)", statusCode, r.ErrorCode)
 	}
 
 	return body, nil

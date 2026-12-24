@@ -7,14 +7,8 @@ import (
 	"fmt"
 	"io"
 	"message-nest/models"
-	"net"
-	"net/http"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
-
-	"golang.org/x/net/proxy"
 )
 
 type qywxAppTokenResponse struct {
@@ -111,14 +105,21 @@ func (q *QyWeiXinApp) requestNewToken() (string, int, error) {
 	}
 	apiURL := fmt.Sprintf("%s/cgi-bin/gettoken?corpid=%s&corpsecret=%s", apiHost, q.CorpID, q.Secret)
 
-	client := q.getHTTPClient()
+	proxyRawURL := ""
+	if q.ProxyURL != "" && q.ApiHost == "" {
+		proxyRawURL = q.ProxyURL
+	}
+	client, err := newSafeProxyOrDirectClient(apiURL, proxyRawURL, 30*time.Second)
+	if err != nil {
+		return "", 0, err
+	}
 	resp, err := client.Get(apiURL)
 	if err != nil {
 		return "", 0, err
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSafeResponseBytes))
 	if err != nil {
 		return "", 0, err
 	}
@@ -168,14 +169,21 @@ func (q *QyWeiXinApp) SendMessage(toUser, toParty, toTag, msgType string, conten
 		return nil, err
 	}
 
-	client := q.getHTTPClient()
+	proxyRawURL := ""
+	if q.ProxyURL != "" && q.ApiHost == "" {
+		proxyRawURL = q.ProxyURL
+	}
+	client, err := newSafeProxyOrDirectClient(apiURL, proxyRawURL, 30*time.Second)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := client.Post(apiURL, "application/json", bytes.NewBuffer(b))
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSafeResponseBytes))
 	if err != nil {
 		return nil, err
 	}
@@ -206,62 +214,4 @@ func (q *QyWeiXinApp) SendMarkdownMessage(toUser, toParty, toTag, text string) (
 		"content": text,
 	}
 	return q.SendMessage(toUser, toParty, toTag, "markdown", content)
-}
-
-// getHTTPClient 获取配置了代理的 HTTP 客户端
-func (q *QyWeiXinApp) getHTTPClient() *http.Client {
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
-
-	// 自定义 API 地址优先级更高，通常用于自建代理服务器，此时不用本地代理
-	if q.ProxyURL != "" && q.ApiHost == "" {
-		proxyURL, err := url.Parse(q.ProxyURL)
-		if err == nil {
-			if strings.HasPrefix(strings.ToLower(q.ProxyURL), "socks5://") {
-				dialer, err := q.createSOCKS5Dialer(proxyURL)
-				if err == nil {
-					client.Transport = &http.Transport{
-						DialContext: dialer.DialContext,
-					}
-				}
-			} else {
-				client.Transport = &http.Transport{
-					Proxy: http.ProxyURL(proxyURL),
-				}
-			}
-		}
-	}
-
-	return client
-}
-
-// createSOCKS5Dialer 创建 SOCKS5 代理拨号器
-func (q *QyWeiXinApp) createSOCKS5Dialer(proxyURL *url.URL) (proxy.ContextDialer, error) {
-	host := proxyURL.Host
-	var auth *proxy.Auth
-	if proxyURL.User != nil {
-		password, _ := proxyURL.User.Password()
-		auth = &proxy.Auth{
-			User:     proxyURL.User.Username(),
-			Password: password,
-		}
-	}
-
-	baseDialer := &net.Dialer{
-		Timeout:   30 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}
-
-	dialer, err := proxy.SOCKS5("tcp", host, auth, baseDialer)
-	if err != nil {
-		return nil, err
-	}
-
-	contextDialer, ok := dialer.(proxy.ContextDialer)
-	if !ok {
-		return nil, errors.New("failed to convert to ContextDialer")
-	}
-
-	return contextDialer, nil
 }

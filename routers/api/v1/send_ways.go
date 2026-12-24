@@ -247,7 +247,7 @@ func TestSendWay(c *gin.Context) {
 		req  = TestSendWayReq{}
 	)
 
-	_, ownerID, ok := app.GetRequestOwnerID(c.Request.Context())
+	user, ownerID, ok := app.GetRequestOwnerID(c.Request.Context())
 	if !ok {
 		appG.CResponse(http.StatusUnauthorized, "用户身份无效", nil)
 		return
@@ -284,7 +284,7 @@ func TestSendWay(c *gin.Context) {
 		return
 	}
 	msg := "测试渠道信息成功"
-	if resText != "" {
+	if resText != "" && user.IsAdmin() && !user.IsImpersonating() {
 		msg += ", 返回信息：" + resText
 	}
 	appG.CResponse(http.StatusOK, msg, nil)

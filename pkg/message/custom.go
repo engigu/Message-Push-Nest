@@ -2,11 +2,9 @@ package message
 
 import (
 	"bytes"
-	"io"
 	"net/http"
 	"strings"
 	"time"
-	// "message-nest/pkg/util"
 )
 
 type CustomWebhook struct {
@@ -34,18 +32,7 @@ func (cw *CustomWebhook) ParseHeaders(headerStr string) map[string]string {
 	return headers
 }
 
-// 暂时注释 SSRF 限制以支持内网/局域网 Webhook
-// var Client = util.NewSafeHTTPClient(5 * time.Second)
-var Client = &http.Client{
-	Timeout: 5 * time.Second,
-}
-
 func (cw *CustomWebhook) Request(url string, msg string, headers map[string]string) ([]byte, error) {
-	// 暂时注释 SSRF URL 校验
-	// if err := util.ValidateSafeURL(url); err != nil {
-	// 	return nil, err
-	// }
-
 	req, err := http.NewRequest("POST", url, bytes.NewBuffer([]byte(msg)))
 	if err != nil {
 		return nil, err
@@ -59,20 +46,6 @@ func (cw *CustomWebhook) Request(url string, msg string, headers map[string]stri
 		req.Header.Set(k, v)
 	}
 
-	resp, err := Client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-
-		}
-	}(resp.Body)
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
+	body, _, err := doSafeHTTPRequest(req, 5*time.Second)
 	return body, err
 }

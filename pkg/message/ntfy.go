@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
-	"io"
 	"net/http"
 )
 
@@ -56,20 +55,13 @@ func (n *Ntfy) Request(title, content string) ([]byte, error) {
 		req.Header.Set("Authorization", "Basic "+encodedAuth)
 	}
 
-	client := &http.Client{}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
+	body, statusCode, err := doSafeHTTPRequest(req, defaultSafeHTTPTimeout)
 	if err != nil {
 		return nil, err
 	}
 
-	if resp.StatusCode != http.StatusOK {
-		return body, fmt.Errorf("ntfy response error: %s", string(body))
+	if statusCode != http.StatusOK {
+		return nil, fmt.Errorf("ntfy response error (status %d)", statusCode)
 	}
 
 	return body, nil

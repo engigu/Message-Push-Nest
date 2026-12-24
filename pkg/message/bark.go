@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 )
@@ -85,13 +84,13 @@ func (b *Bark) Request(title, content string) ([]byte, error) {
 		return nil, err
 	}
 
-	resp, err := http.Post(url, "application/json;charset=utf-8", bytes.NewBuffer(jsonData))
+	req, err := http.NewRequest("POST", url, bytes.NewBuffer(jsonData))
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	req.Header.Set("Content-Type", "application/json;charset=utf-8")
 
-	body, err := io.ReadAll(resp.Body)
+	body, statusCode, err := doSafeHTTPRequest(req, defaultSafeHTTPTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -99,11 +98,11 @@ func (b *Bark) Request(title, content string) ([]byte, error) {
 	var r barkResponse
 	err = json.Unmarshal(body, &r)
 	if err != nil {
-		return body, err
+		return nil, fmt.Errorf("bark invalid response (status %d)", statusCode)
 	}
 
 	if r.Code != 200 {
-		return body, fmt.Errorf("bark response error: %s", string(body))
+		return nil, fmt.Errorf("bark response error (status %d, code %d)", statusCode, r.Code)
 	}
 	return body, nil
 }

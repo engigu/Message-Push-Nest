@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 )
@@ -27,18 +26,13 @@ func (t *Dtalk) Request(msg interface{}) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := http.Post(t.getURL(), "application/json", bytes.NewBuffer(b))
+	req, err := http.NewRequest("POST", t.getURL(), bytes.NewBuffer(b))
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("Content-Type", "application/json")
 
-	defer func(Body io.ReadCloser) {
-		err := Body.Close()
-		if err != nil {
-
-		}
-	}(resp.Body)
-	body, err := io.ReadAll(resp.Body)
+	body, _, err := doSafeHTTPRequest(req, defaultSafeHTTPTimeout)
 	if err != nil {
 		return nil, err
 	}

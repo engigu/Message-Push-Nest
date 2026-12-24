@@ -132,6 +132,7 @@ func newSecurityTestFixture(t *testing.T) *securityTestFixture {
 		api.GET("/sendways/get", GetMsgSendWay)
 		api.GET("/sendways/list", GetMsgSendWayList)
 		api.POST("/sendways/edit", EditSendWay)
+		api.POST("/sendways/test", TestSendWay)
 		api.POST("/sendways/delete", DeleteMsgSendWay)
 
 		// 发信任务

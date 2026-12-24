@@ -6,6 +6,8 @@ import (
 	"message-nest/pkg/app"
 	"message-nest/pkg/constant"
 	"message-nest/pkg/message"
+	"message-nest/pkg/util"
+	"strings"
 )
 
 // WayValidator 渠道验证接口
@@ -185,10 +187,9 @@ func (w *WayDetailCustom) Validate(authJson string) (string, interface{}) {
 	if msg != "" {
 		return msg, empty
 	}
-	// 暂时注释 SSRF 校验以兼容内网与自建 Webhook 服务
-	// if err := util.ValidateSafeURL(w.Webhook); err != nil {
-	// 	return err.Error(), empty
-	// }
+	if err := util.ValidateSafeURL(w.Webhook); err != nil {
+		return err.Error(), empty
+	}
 	return "", w
 }
 
@@ -272,7 +273,20 @@ func (w *WayDetailTelegram) Validate(authJson string) (string, interface{}) {
 		return "Telegram参数反序列化失败！", empty
 	}
 	_, msg := app.CommonPlaygroundValid(*w)
-	return msg, w
+	if msg != "" {
+		return msg, empty
+	}
+	if w.ApiHost != "" {
+		if err := util.ValidateSafeURL(w.ApiHost); err != nil {
+			return err.Error(), empty
+		}
+	}
+	if w.ProxyURL != "" && w.ApiHost == "" {
+		if err := util.ValidateSafeProxyURL(w.ProxyURL); err != nil {
+			return err.Error(), empty
+		}
+	}
+	return "", w
 }
 
 func (w *WayDetailTelegram) Test() (string, string) {
@@ -310,7 +324,15 @@ func (w *WayDetailBark) Validate(authJson string) (string, interface{}) {
 		return "Bark参数反序列化失败！", empty
 	}
 	_, msg := app.CommonPlaygroundValid(*w)
-	return msg, w
+	if msg != "" {
+		return msg, empty
+	}
+	if strings.Contains(w.PushKey, "://") {
+		if err := util.ValidateSafeURL(w.PushKey); err != nil {
+			return err.Error(), empty
+		}
+	}
+	return "", w
 }
 
 func (w *WayDetailBark) Test() (string, string) {
@@ -348,7 +370,15 @@ func (w *WayDetailPushMe) Validate(authJson string) (string, interface{}) {
 		return "PushMe参数反序列化失败！", empty
 	}
 	_, msg := app.CommonPlaygroundValid(*w)
-	return msg, w
+	if msg != "" {
+		return msg, empty
+	}
+	if w.URL != "" {
+		if err := util.ValidateSafeURL(w.URL); err != nil {
+			return err.Error(), empty
+		}
+	}
+	return "", w
 }
 
 func (w *WayDetailPushMe) Test() (string, string) {
@@ -385,7 +415,15 @@ func (w *WayDetailNtfy) Validate(authJson string) (string, interface{}) {
 		return "Ntfy参数反序列化失败！", empty
 	}
 	_, msg := app.CommonPlaygroundValid(*w)
-	return msg, w
+	if msg != "" {
+		return msg, empty
+	}
+	if w.Url != "" {
+		if err := util.ValidateSafeURL(w.Url); err != nil {
+			return err.Error(), empty
+		}
+	}
+	return "", w
 }
 
 func (w *WayDetailNtfy) Test() (string, string) {
@@ -421,7 +459,13 @@ func (w *WayDetailGotify) Validate(authJson string) (string, interface{}) {
 		return "Gotify参数反序列化失败！", empty
 	}
 	_, msg := app.CommonPlaygroundValid(*w)
-	return msg, w
+	if msg != "" {
+		return msg, empty
+	}
+	if err := util.ValidateSafeURL(w.Url); err != nil {
+		return err.Error(), empty
+	}
+	return "", w
 }
 
 func (w *WayDetailGotify) Test() (string, string) {
@@ -454,7 +498,20 @@ func (w *WayDetailQyWeiXinApp) Validate(authJson string) (string, interface{}) {
 		return "企业微信自建应用参数反序列化失败！", empty
 	}
 	_, msg := app.CommonPlaygroundValid(*w)
-	return msg, w
+	if msg != "" {
+		return msg, empty
+	}
+	if w.ApiHost != "" {
+		if err := util.ValidateSafeURL(w.ApiHost); err != nil {
+			return err.Error(), empty
+		}
+	}
+	if w.ProxyURL != "" && w.ApiHost == "" {
+		if err := util.ValidateSafeProxyURL(w.ProxyURL); err != nil {
+			return err.Error(), empty
+		}
+	}
+	return "", w
 }
 
 func (w *WayDetailQyWeiXinApp) Test() (string, string) {
